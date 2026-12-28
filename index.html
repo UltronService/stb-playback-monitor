@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:;">
+<title>即時圖片播放對照表</title>
+<style>
+  :root {
+    --hdr-row1-h: 44px;
+    --bg: #f3f5f8;
+    --panel: #ffffff;
+    --text: #1d2733;
+    --muted: #4b5968;
+    --border: #d5dce4;
+    --dark: #1f2d3d;
+    --dark-2: #283a4e;
+    --green-bg: #1e7a3a;
+    --orange-bg: #b86200;
+    --gray-bg: #5d6770;
+    --row-alt: #f7f9fb;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 140%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    line-height: 1.45;
+  }
+  main {
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 16px 18px 40px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    font-size: 1.35rem;
+    margin: 0;
+    line-height: 1.2;
+  }
+  .sync-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 6px;
+    background: #e4eaf1;
+    color: #1f2d3d;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.8rem;
+  }
+  .controls label {
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  select, button {
+    font: inherit;
+    font-size: 0.82rem;
+    padding: 4px 10px;
+    border: 1px solid #aebac8;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:hover { background: #eef2f6; }
+  .time-switch-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+  .time-switch-label {
+    white-space: nowrap;
+  }
+  .time-switch {
+    display: inline-flex;
+    border: 1px solid #aebac8;
+    border-radius: 7px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .time-switch-btn {
+    border: 0;
+    border-radius: 0;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    background: #fff;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .time-switch-btn + .time-switch-btn {
+    border-left: 1px solid #aebac8;
+  }
+  .time-switch-btn:hover {
+    background: #eef2f6;
+  }
+  .time-switch-btn.active {
+    background: var(--dark);
+    color: #fff;
+    font-weight: 600;
+  }
+  .time-switch-btn.active:hover {
+    background: var(--dark-2);
+  }
+  .time-switch-btn:focus-visible {
+    outline: 2px solid #2d6fb8;
+    outline-offset: -2px;
+  }
+  .meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+    font-size: 0.76rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .note {
+    background: #fff8e6;
+    border-left: 5px solid #d69b22;
+    padding: 8px 14px;
+    margin: 0 0 12px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    color: #3f310d;
+  }
+  .legend {
+    display: inline-flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.72rem;
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    color: #fff;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pill.active { background: var(--green-bg); }
+  .pill.stale { background: var(--orange-bg); }
+  .pill.error { background: var(--gray-bg); }
+  .error-banner {
+    background: #fdecec;
+    border: 1px solid #e5b3b3;
+    color: #7e1e1e;
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    font-size: 0.82rem;
+  }
+  .table-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: auto;
+    max-height: calc(100vh - 210px);
+    box-shadow: 0 2px 6px rgba(20, 35, 55, 0.05);
+  }
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.78rem;
+  }
+  thead th {
+    position: sticky;
+    background: var(--dark);
+    color: #fff;
+    border-right: 1px solid rgba(255, 255, 255, 0.14);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 8px 10px;
+    text-align: center;
+    vertical-align: middle;
+    font-weight: 600;
+  }
+  thead tr.group-row th {
+    top: 0;
+    z-index: 5;
+    background: var(--dark);
+    font-size: 0.82rem;
+    letter-spacing: 0.02em;
+  }
+  thead tr.device-row th {
+    top: var(--hdr-row1-h);
+    z-index: 4;
+    background: var(--dark-2);
+    font-size: 0.72rem;
+    line-height: 1.35;
+    min-width: 155px;
+  }
+  thead th.asset-col {
+    left: 0;
+    z-index: 6;
+    text-align: left;
+    min-width: 280px;
+    max-width: 440px;
+  }
+  .dev-ip {
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .dev-model {
+    color: #d6e1ec;
+    font-size: 0.66rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dev-time {
+    color: #b7c8da;
+    font-size: 0.64rem;
+    white-space: nowrap;
+    margin-top: 2px;
+  }
+  .dev-badge-wrap { margin-top: 4px; }
+  tbody td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #e1e6ec;
+    border-right: 1px solid #eef2f6;
+    vertical-align: middle;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  tbody tr:nth-child(even) td { background: var(--row-alt); }
+  tbody tr:hover td { background: #eaf2fb; }
+  tbody td.asset-cell {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #fff;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 280px;
+    max-width: 440px;
+    border-right: 2px solid #d5dce4;
+  }
+  tbody tr:nth-child(even) td.asset-cell { background: var(--row-alt); }
+  tbody tr:hover td.asset-cell { background: #eaf2fb; }
+  .round-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #e9eef4;
+    color: #465768;
+    font-size: 0.66rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .fallback-tag {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #fff0cc;
+    border: 1px solid #e0be6f;
+    color: #7a5200;
+    font-size: 0.62rem;
+    font-weight: 600;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .empty-cell { color: #b0bac5; }
+  .cell-time {
+    line-height: 1.25;
+  }
+  .cell-delta {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.64rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    color: #4b5968;
+    background: #edf1f5;
+    white-space: nowrap;
+  }
+  .cell-delta.delta-min {
+    color: #165e2d;
+    background: #ddf3e3;
+    font-weight: 600;
+  }
+  .cell-delta.delta-warn {
+    color: #8f4800;
+    background: #ffebd2;
+    font-weight: 600;
+  }
+  .empty-state {
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    html { font-size: 115%; }
+    main { padding: 10px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <div class="title-group">
+      <h1>即時圖片播放對照表</h1>
+      <span class="sync-badge">由 office-pc 每 2 分鐘自動推送，網頁每 30 秒自動更新</span>
+    </div>
+    <div class="controls">
+      <div class="time-switch-wrap">
+        <span class="time-switch-label" id="timeBasisLabel">時間基準</span>
+        <div class="time-switch" role="radiogroup" aria-labelledby="timeBasisLabel">
+          <button id="timeModeReceivedBtn" type="button" class="time-switch-btn active" role="radio" aria-checked="true" data-mode="received">office-pc 統一接收時間</button>
+          <button id="timeModeDeviceBtn" type="button" class="time-switch-btn" role="radio" aria-checked="false" data-mode="device">機上盒原始時間</button>
+        </div>
+      </div>
+      <label for="dateSelect">日期
+        <select id="dateSelect"></select>
+      </label>
+      <label for="limitSelect">顯示筆數
+        <select id="limitSelect">
+          <option value="200" selected>最近 200 列</option>
+          <option value="500">最近 500 列</option>
+          <option value="1000">最近 1000 列</option>
+        </select>
+      </label>
+      <button id="refreshBtn" type="button">立即更新</button>
+    </div>
+  </div>
+
+  <div class="meta-bar">
+    <span id="connStatusPill" class="pill stale">載入中...</span>
+    <span id="exportedAtText">最後推送時間（台北時間）：載入中...</span>
+    <span id="rowCountText"></span>
+    <span class="legend">
+      <span class="pill active">綠＝有新紀錄／即時串流</span>
+      <span class="pill stale">橘＝超過 5 分鐘無新紀錄</span>
+      <span class="pill error">灰＝串流中斷</span>
+    </span>
+  </div>
+
+  <div class="note">
+    註：同機型裝置一律以 IP 區分。每一列嚴格對應同一張圖片的一次同步播放（同圖且彼此時間差 15 秒內歸在同一列；最新在上）。<strong id="timeModeNote">目前各格顯示：office-pc 統一接收時間 HH:MM:SS.mmm（缺少接收時間的歷史紀錄會退回顯示機上盒原始時間並加註「原始」）</strong>。時間下方另標示與該列最早時間的差距（綠底 <code>+0 ms</code> 為最早或並列最早，橘底為 <code>&gt; 50 ms</code>）。僅計實際顯示圖片（<code>[current show][image]</code>），不含預先載入與素材清單。
+  </div>
+
+  <div id="errorBanner" class="error-banner" hidden></div>
+
+  <div class="table-wrap">
+    <table id="playbackTable">
+      <thead id="tableHead"></thead>
+      <tbody id="tableBody">
+        <tr><td class="empty-state" colspan="7">載入資料中...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+(function () {
+  var TIME_MODE_KEY = "stb_playback_time_mode";
+  var TIME_MODE_RECEIVED = "received";
+  var TIME_MODE_DEVICE = "device";
+  var DELTA_WARN_MS = 50;
+  var AUTO_REFRESH_MS = 30000;
+  var TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+  var FULL_TS_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/;
+  var TIME_ONLY_RE = /^(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/;
+  var DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+  var DEFAULT_DEVICES = [
+    { ip: "192.168.1.120", model: "s905X3" },
+    { ip: "192.168.1.170", model: "s905X3" },
+    { ip: "192.168.1.141", model: "X96Max_Plus" },
+    { ip: "192.168.1.190", model: "X96Max_Plus" },
+    { ip: "192.168.1.168", model: "HiDPTAndroid Hi3751V560" },
+    { ip: "192.168.1.189", model: "HiDPTAndroid Hi3751V560" }
+  ];
+
+  var pollTimer = null;
+  var latestDate = "";
+  var selectedDate = "";
+  var selectedLimit = 200;
+  var lastSnapshot = null;
+  var loading = false;
+  var timeMode = loadTimeMode();
+
+  var dateSelect = document.getElementById("dateSelect");
+  var limitSelect = document.getElementById("limitSelect");
+  var refreshBtn = document.getElementById("refreshBtn");
+  var timeModeReceivedBtn = document.getElementById("timeModeReceivedBtn");
+  var timeModeDeviceBtn = document.getElementById("timeModeDeviceBtn");
+  var timeModeNote = document.getElementById("timeModeNote");
+  var connStatusPill = document.getElementById("connStatusPill");
+  var exportedAtText = document.getElementById("exportedAtText");
+  var rowCountText = document.getElementById("rowCountText");
+  var errorBanner = document.getElementById("errorBanner");
+  var tableHead = document.getElementById("tableHead");
+  var tableBody = document.getElementById("tableBody");
+
+  function loadTimeMode() {
+    try {
+      var saved = window.localStorage.getItem(TIME_MODE_KEY);
+      if (saved === TIME_MODE_RECEIVED || saved === TIME_MODE_DEVICE) {
+        return saved;
+      }
+    }
+    catch (e) {
+      /* ignore storage errors */
+    }
+    return TIME_MODE_RECEIVED;
+  }
+
+  function saveTimeMode(mode) {
+    try {
+      window.localStorage.setItem(TIME_MODE_KEY, mode);
+    }
+    catch (e) {
+      /* ignore storage errors */
+    }
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function pad3(raw) {
+    if (!raw) {
+      return 0;
+    }
+    return Number((String(raw) + "000").slice(0, 3));
+  }
+
+  function formatTaipeiTimeMs(ms) {
+    if (typeof ms !== "number" || !isFinite(ms) || ms <= 0) {
+      return "";
+    }
+    var rd = new Date(ms + TAIPEI_OFFSET_MS);
+    if (isNaN(rd.getTime())) {
+      return "";
+    }
+    return pad2(rd.getUTCHours())
+      + ":" + pad2(rd.getUTCMinutes())
+      + ":" + pad2(rd.getUTCSeconds())
+      + "." + String(rd.getUTCMilliseconds()).padStart(3, "0");
+  }
+
+  function parseTimestampMs(ts, fallbackDateStr) {
+    if (typeof ts !== "string" || !ts) {
+      return null;
+    }
+    var s = ts.trim();
+    var m = FULL_TS_RE.exec(s);
+    if (m) {
+      return Date.UTC(
+        Number(m[1]),
+        Number(m[2]) - 1,
+        Number(m[3]),
+        Number(m[4]),
+        Number(m[5]),
+        Number(m[6]),
+        pad3(m[7])
+      ) - TAIPEI_OFFSET_MS;
+    }
+    var tm = TIME_ONLY_RE.exec(s);
+    if (tm) {
+      var dm = typeof fallbackDateStr === "string" ? DATE_ONLY_RE.exec(fallbackDateStr.trim()) : null;
+      var yr = dm ? Number(dm[1]) : 2000;
+      var mo = dm ? Number(dm[2]) - 1 : 0;
+      var dy = dm ? Number(dm[3]) : 1;
+      return Date.UTC(
+        yr,
+        mo,
+        dy,
+        Number(tm[1]),
+        Number(tm[2]),
+        Number(tm[3]),
+        pad3(tm[4])
+      ) - TAIPEI_OFFSET_MS;
+    }
+    return null;
+  }
+
+  function groupLabelForModel(model) {
+    var m = typeof model === "string" ? model.trim() : "";
+    if (!m) {
+      return "其他";
+    }
+    if (m.indexOf("Hi3751V560") >= 0) {
+      return "Hi3751V560";
+    }
+    return m;
+  }
+
+  function buildModelGroups(devices) {
+    var groups = [];
+    for (var i = 0; i < devices.length; i++) {
+      var label = groupLabelForModel(devices[i].model);
+      var last = groups.length > 0 ? groups[groups.length - 1] : null;
+      if (last && last.label === label) {
+        last.colSpan += 1;
+      } else {
+        groups.push({ label: label, colSpan: 1 });
+      }
+    }
+    return groups;
+  }
+
+  function statusLabelFor(status) {
+    if (status === "active") {
+      return "即時串流中";
+    }
+    if (status === "error") {
+      return "串流中斷";
+    }
+    return "超過 5 分鐘無新紀錄";
+  }
+
+  function syncTimeModeUI() {
+    var isReceived = timeMode === TIME_MODE_RECEIVED;
+    timeModeReceivedBtn.classList.toggle("active", isReceived);
+    timeModeReceivedBtn.setAttribute("aria-checked", isReceived ? "true" : "false");
+    timeModeDeviceBtn.classList.toggle("active", !isReceived);
+    timeModeDeviceBtn.setAttribute("aria-checked", !isReceived ? "true" : "false");
+    if (timeModeNote) {
+      timeModeNote.textContent = isReceived
+        ? "目前各格顯示：office-pc 統一接收時間 HH:MM:SS.mmm（缺少接收時間的歷史紀錄會退回顯示機上盒原始時間並加註「原始」）"
+        : "目前各格顯示：機上盒原始時間 HH:MM:SS.mmm（滑鼠移到格子上可同時查看 office-pc 接收時間）";
+    }
+  }
+
+  function setTimeMode(mode) {
+    var next = mode === TIME_MODE_DEVICE ? TIME_MODE_DEVICE : TIME_MODE_RECEIVED;
+    if (timeMode === next) {
+      syncTimeModeUI();
+      return;
+    }
+    timeMode = next;
+    saveTimeMode(timeMode);
+    syncTimeModeUI();
+    if (lastSnapshot) {
+      renderCurrentRows();
+    }
+  }
+
+  function clearEl(el) {
+    while (el.firstChild) {
+      el.removeChild(el.firstChild);
+    }
+  }
+
+  function setConnStatus(kind, label) {
+    connStatusPill.className = "pill " + kind;
+    connStatusPill.textContent = label;
+  }
+
+  function formatShortTime(ts) {
+    if (!ts || typeof ts !== "string") {
+      return "尚無";
+    }
+    if (ts.length >= 19) {
+      return ts.slice(11);
+    }
+    return ts;
+  }
+
+  function showError(msg) {
+    clearEl(errorBanner);
+    errorBanner.textContent = msg;
+    errorBanner.hidden = false;
+  }
+
+  function hideError() {
+    errorBanner.hidden = true;
+    clearEl(errorBanner);
+  }
+
+  function updateStickyOffset() {
+    var row1 = tableHead.querySelector("tr.group-row");
+    if (row1) {
+      var h = Math.ceil(row1.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty("--hdr-row1-h", h + "px");
+      }
+    }
+  }
+
+  function isViewingLatest() {
+    return !selectedDate || !latestDate || selectedDate === latestDate;
+  }
+
+  function syncDateOptions(dates, currentDate) {
+    var existing = [];
+    for (var i = 0; i < dateSelect.options.length; i++) {
+      existing.push(dateSelect.options[i].value);
+    }
+    var same = existing.length === dates.length && existing.every(function (v, idx) {
+      return v === dates[idx];
+    });
+    if (!same) {
+      clearEl(dateSelect);
+      for (var j = 0; j < dates.length; j++) {
+        var opt = document.createElement("option");
+        opt.value = dates[j];
+        opt.textContent = dates[j];
+        dateSelect.appendChild(opt);
+      }
+    }
+    if (currentDate && dateSelect.value !== currentDate) {
+      dateSelect.value = currentDate;
+    }
+  }
+
+  function renderHeader(devices) {
+    var safeDevices = Array.isArray(devices) && devices.length > 0 ? devices : DEFAULT_DEVICES;
+    var modelGroups = buildModelGroups(safeDevices);
+    clearEl(tableHead);
+
+    var trGroup = document.createElement("tr");
+    trGroup.className = "group-row";
+
+    var thAsset = document.createElement("th");
+    thAsset.className = "asset-col";
+    thAsset.rowSpan = 2;
+    thAsset.textContent = "素材名稱";
+    trGroup.appendChild(thAsset);
+
+    for (var i = 0; i < modelGroups.length; i++) {
+      var g = modelGroups[i];
+      var thG = document.createElement("th");
+      thG.colSpan = g.colSpan;
+      thG.textContent = g.label;
+      trGroup.appendChild(thG);
+    }
+    tableHead.appendChild(trGroup);
+
+    var trDev = document.createElement("tr");
+    trDev.className = "device-row";
+
+    for (var j = 0; j < safeDevices.length; j++) {
+      var d = safeDevices[j];
+      var thD = document.createElement("th");
+
+      var ipDiv = document.createElement("div");
+      ipDiv.className = "dev-ip";
+      ipDiv.textContent = d.ip || "";
+      thD.appendChild(ipDiv);
+
+      var modelDiv = document.createElement("div");
+      modelDiv.className = "dev-model";
+      modelDiv.textContent = d.model || "";
+      modelDiv.title = d.model || "";
+      thD.appendChild(modelDiv);
+
+      var timeDiv = document.createElement("div");
+      timeDiv.className = "dev-time";
+      var lastTs = d.lastRecordAt || d.lastReceivedAt || "";
+      timeDiv.textContent = "更新：" + formatShortTime(lastTs);
+      timeDiv.title = "最後紀錄：" + (d.lastRecordAt || "無") + " / 最後接收：" + (d.lastReceivedAt || "無");
+      thD.appendChild(timeDiv);
+
+      var badgeWrap = document.createElement("div");
+      badgeWrap.className = "dev-badge-wrap";
+      var badge = document.createElement("span");
+      var st = d.status === "active" || d.status === "error" ? d.status : "stale";
+      badge.className = "pill " + st;
+      badge.textContent = statusLabelFor(st);
+      badgeWrap.appendChild(badge);
+      thD.appendChild(badgeWrap);
+
+      trDev.appendChild(thD);
+    }
+    tableHead.appendChild(trDev);
+    updateStickyOffset();
+  }
+
+  function renderBody(devices, rows, fallbackDate) {
+    var safeDevices = Array.isArray(devices) && devices.length > 0 ? devices : DEFAULT_DEVICES;
+    clearEl(tableBody);
+    if (!rows || rows.length === 0) {
+      var trEmpty = document.createElement("tr");
+      var tdEmpty = document.createElement("td");
+      tdEmpty.colSpan = safeDevices.length + 1;
+      tdEmpty.className = "empty-state";
+      tdEmpty.textContent = "此日期目前沒有圖片播放紀錄";
+      trEmpty.appendChild(tdEmpty);
+      tableBody.appendChild(trEmpty);
+      return;
+    }
+
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var tr = document.createElement("tr");
+
+      var tdName = document.createElement("td");
+      tdName.className = "asset-cell";
+      tdName.appendChild(document.createTextNode(r.name || ""));
+      var roundSpan = document.createElement("span");
+      roundSpan.className = "round-tag";
+      roundSpan.textContent = "#" + String(r.round);
+      tdName.appendChild(roundSpan);
+      tr.appendChild(tdName);
+
+      var rowItems = [];
+      var hasAnyPrimary = false;
+      for (var j = 0; j < safeDevices.length; j++) {
+        var ip = safeDevices[j].ip;
+        var cell = r.cells && r.cells[ip];
+        var receivedMs = cell && typeof cell.receivedAtMs === "number" && isFinite(cell.receivedAtMs) && cell.receivedAtMs > 0
+          ? cell.receivedAtMs
+          : null;
+        var receivedTime = receivedMs !== null ? formatTaipeiTimeMs(receivedMs) : "";
+        var deviceTime = cell && typeof cell.time === "string" ? cell.time : "";
+        var deviceMs = cell && deviceTime ? parseTimestampMs(deviceTime, fallbackDate) : null;
+        var hasContent = Boolean(cell && (receivedTime || deviceTime));
+        var isPrimary = false;
+        var compareMs = null;
+        if (hasContent) {
+          if (timeMode === TIME_MODE_RECEIVED) {
+            isPrimary = receivedMs !== null && Boolean(receivedTime);
+            compareMs = isPrimary ? receivedMs : deviceMs;
+          } else {
+            isPrimary = Boolean(deviceTime) && deviceMs !== null;
+            compareMs = isPrimary ? deviceMs : receivedMs;
+          }
+          if (isPrimary) {
+            hasAnyPrimary = true;
+          }
+        }
+        rowItems.push({
+          receivedMs: receivedMs,
+          receivedTime: receivedTime,
+          deviceTime: deviceTime,
+          deviceMs: deviceMs,
+          hasContent: hasContent,
+          isPrimary: isPrimary,
+          compareMs: compareMs
+        });
+      }
+
+      var minMs = null;
+      for (var k = 0; k < rowItems.length; k++) {
+        var cand = rowItems[k];
+        if (!cand.hasContent || cand.compareMs === null) {
+          continue;
+        }
+        if (hasAnyPrimary && !cand.isPrimary) {
+          continue;
+        }
+        if (minMs === null || cand.compareMs < minMs) {
+          minMs = cand.compareMs;
+        }
+      }
+
+      for (var m = 0; m < rowItems.length; m++) {
+        var item = rowItems[m];
+        var td = document.createElement("td");
+        if (item.hasContent) {
+          var timeWrap = document.createElement("div");
+          timeWrap.className = "cell-time";
+          if (timeMode === TIME_MODE_RECEIVED) {
+            if (item.receivedTime) {
+              timeWrap.textContent = item.receivedTime;
+            } else {
+              timeWrap.appendChild(document.createTextNode(item.deviceTime));
+              var fbSpan = document.createElement("span");
+              fbSpan.className = "fallback-tag";
+              fbSpan.textContent = "原始";
+              fbSpan.title = "此筆歷史紀錄缺少接收時間，改顯示機上盒原始時間";
+              timeWrap.appendChild(fbSpan);
+            }
+          } else {
+            if (item.deviceTime) {
+              timeWrap.textContent = item.deviceTime;
+            } else {
+              timeWrap.appendChild(document.createTextNode(item.receivedTime));
+              var fbRecvSpan = document.createElement("span");
+              fbRecvSpan.className = "fallback-tag";
+              fbRecvSpan.textContent = "接收";
+              fbRecvSpan.title = "此筆紀錄缺少機上盒原始時間，改顯示 office-pc 接收時間";
+              timeWrap.appendChild(fbRecvSpan);
+            }
+          }
+          td.appendChild(timeWrap);
+
+          var deltaMs = null;
+          if (minMs !== null && item.compareMs !== null && (!hasAnyPrimary || item.isPrimary)) {
+            deltaMs = Math.max(0, Math.round(item.compareMs - minMs));
+            var deltaSpan = document.createElement("div");
+            deltaSpan.className = "cell-delta"
+              + (deltaMs === 0 ? " delta-min" : (deltaMs > DELTA_WARN_MS ? " delta-warn" : ""));
+            deltaSpan.textContent = "+" + String(deltaMs) + " ms";
+            td.appendChild(deltaSpan);
+          }
+
+          var tipParts = [];
+          if (item.deviceTime) {
+            tipParts.push("機上盒 " + item.deviceTime);
+          }
+          if (item.receivedTime) {
+            tipParts.push("接收 " + item.receivedTime);
+          } else {
+            tipParts.push("接收 無（歷史紀錄）");
+          }
+          if (deltaMs !== null) {
+            tipParts.push("差距 +" + String(deltaMs) + " ms");
+          } else if (hasAnyPrimary && !item.isPrimary) {
+            tipParts.push(timeMode === TIME_MODE_RECEIVED ? "差距 —（缺少接收基準）" : "差距 —（缺少機上盒基準）");
+          }
+          if (tipParts.length > 0) {
+            td.title = tipParts.join(" ");
+          }
+        } else {
+          td.className = "empty-cell";
+          td.textContent = "";
+        }
+        tr.appendChild(td);
+      }
+      frag.appendChild(tr);
+    }
+    tableBody.appendChild(frag);
+  }
+
+  function renderCurrentRows() {
+    if (!lastSnapshot) {
+      return;
+    }
+    var allRows = Array.isArray(lastSnapshot.rows) ? lastSnapshot.rows : [];
+    var visibleRows = allRows.slice(0, selectedLimit);
+    var fallbackDate = lastSnapshot.date || selectedDate || latestDate || "";
+    rowCountText.textContent = "顯示 " + String(visibleRows.length) + " / 共 " + String(allRows.length) + " 列";
+    renderBody(lastSnapshot.devices || DEFAULT_DEVICES, visibleRows, fallbackDate);
+    updateStickyOffset();
+  }
+
+  function applySnapshot(data, requestedUrl) {
+    if (!data || typeof data !== "object") {
+      return;
+    }
+    lastSnapshot = data;
+    hideError();
+
+    var dates = Array.isArray(data.availableDates) ? data.availableDates : [];
+    if (requestedUrl.indexOf("./data/latest.json") === 0 && dates.length > 0) {
+      latestDate = dates[0];
+    } else if (!latestDate && dates.length > 0) {
+      latestDate = dates[0];
+    }
+
+    if (dates.length > 0) {
+      var targetDate = data.date || selectedDate || latestDate;
+      syncDateOptions(dates, targetDate);
+      if (!selectedDate) {
+        selectedDate = targetDate;
+      }
+    }
+
+    exportedAtText.textContent = "最後推送時間（台北時間）：" + (data.exportedAt || "—");
+    if (isViewingLatest()) {
+      setConnStatus("active", "自動更新中（每 30 秒）");
+    } else {
+      setConnStatus("stale", "檢視歷史日期：" + (data.date || selectedDate));
+    }
+
+    renderHeader(data.devices || DEFAULT_DEVICES);
+    renderCurrentRows();
+  }
+
+  function buildDataUrl() {
+    var ts = Date.now();
+    if (!isViewingLatest() && DATE_ONLY_RE.test(selectedDate)) {
+      return "./data/" + selectedDate + ".json?t=" + String(ts);
+    }
+    return "./data/latest.json?t=" + String(ts);
+  }
+
+  function fetchData() {
+    if (loading) {
+      return;
+    }
+    loading = true;
+    var url = buildDataUrl();
+
+    fetch(url, { cache: "no-store" })
+      .then(function (res) {
+        if (!res.ok) {
+          throw new Error("HTTP " + res.status);
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        applySnapshot(data, url);
+      })
+      .catch(function (err) {
+        setConnStatus("error", "讀取失敗");
+        showError("無法讀取播放紀錄資料（" + (err && err.message ? err.message : "網路錯誤") + "），將於下次自動重試。");
+      })
+      .then(function () {
+        loading = false;
+      });
+  }
+
+  function startAutoRefresh() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+    }
+    pollTimer = setInterval(function () {
+      if (isViewingLatest()) {
+        fetchData();
+      }
+    }, AUTO_REFRESH_MS);
+  }
+
+  timeModeReceivedBtn.addEventListener("click", function () {
+    setTimeMode(TIME_MODE_RECEIVED);
+  });
+
+  timeModeDeviceBtn.addEventListener("click", function () {
+    setTimeMode(TIME_MODE_DEVICE);
+  });
+
+  dateSelect.addEventListener("change", function () {
+    selectedDate = dateSelect.value;
+    fetchData();
+  });
+
+  limitSelect.addEventListener("change", function () {
+    selectedLimit = Number(limitSelect.value) || 200;
+    if (lastSnapshot) {
+      renderCurrentRows();
+    } else {
+      fetchData();
+    }
+  });
+
+  refreshBtn.addEventListener("click", function () {
+    fetchData();
+  });
+
+  window.addEventListener("resize", updateStickyOffset);
+
+  syncTimeModeUI();
+  renderHeader(DEFAULT_DEVICES);
+  fetchData();
+  startAutoRefresh();
+})();
+</script>
+</body>
+</html>
